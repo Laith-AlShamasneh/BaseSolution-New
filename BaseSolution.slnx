@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="Base.Application/Base.Application.csproj" />
+  <Project Path="Base.Domain/Base.Domain.csproj" />
+  <Project Path="Base.Infrastructure/Base.Infrastructure.csproj" Id="a3a18515-27bc-4183-b264-4e20f2dea02a" />
+</Solution>
