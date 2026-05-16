@@ -18,9 +18,10 @@ public sealed class AuthService(
     IAuthRepository authRepository,
     IJwtService jwtService,
     IHashingService hashingService,
-    IExternalAuthService externalAuthService,
+    IExternalAuthProviderFactory externalAuthProviderFactory,
     IStorageService storageService,
     IMessageProvider messageProvider,
+    IUserContext userContext,
     IUnitOfWork unitOfWork)
     : IAuthService
 {
@@ -31,6 +32,8 @@ public sealed class AuthService(
         Guard.AgainstNull(request);
         Guard.AgainstNullOrWhiteSpace(request.Email);
         Guard.AgainstNullOrWhiteSpace(request.Password);
+
+        var newSessionId = Guid.NewGuid().ToString("N");
 
         bool isEmailExist = await authRepository.CheckEmailExistAsync(
             request.Email,
@@ -59,7 +62,6 @@ public sealed class AuthService(
         var passwordHash = hashingService.Hash(request.Password);
 
         long newUserId = 0;
-        IReadOnlyDictionary<int, string> userRoles = new Dictionary<int, string>();
 
         await unitOfWork.ExecuteAsync(async ct =>
         {
@@ -73,7 +75,7 @@ public sealed class AuthService(
                 ProfilePicture = profileImageUrl
             };
 
-            long personId = await authRepository.CreatePersonAsync(person, ct);
+            var personId = await authRepository.CreatePersonAsync(person, ct);
 
             var user = new User
             {
@@ -93,17 +95,20 @@ public sealed class AuthService(
                     RoleId = request.RoleId
                 },
                 ct);
+
         }, cancellationToken);
 
-        userRoles = await authRepository.GetUserRolesAsync(
-            newUserId,
-            cancellationToken);
+        var userRoles = await authRepository.GetUserRolesAsync(newUserId, cancellationToken);
 
         var jwtUser = new JwtUser
         {
             UserId = newUserId,
             Email = request.Email,
-            Roles = [.. userRoles.Keys]
+            Roles = [.. userRoles.Keys],
+            SessionId = newSessionId,
+            TenantId = userContext.TenantId,
+            IsExternalLogin = false,
+            TokenIssuedAtUtc = DateTime.UtcNow
         };
 
         var accessToken = jwtService.GenerateAccessToken(jwtUser);
@@ -131,6 +136,7 @@ public sealed class AuthService(
             messageProvider.Get(SystemMessages.Authentication.RegisterSuccess),
             OperationStatus.Created);
     }
+
     public async Task<ServiceResponse<AuthResponse>> RegisterExternalAsync(
     RegisterExternalRequest request,
     CancellationToken cancellationToken = default)
@@ -139,20 +145,21 @@ public sealed class AuthService(
         Guard.AgainstNegativeOrZero(request.ProviderTypeId);
         Guard.AgainstNegativeOrZero(request.RoleId);
 
-        var externalResult = await externalAuthService.ValidateTokenAsync(
-            request.ProviderTypeId,
+        var newSessionId = Guid.NewGuid().ToString("N");
+
+        var provider = externalAuthProviderFactory.Get(request.ProviderTypeId);
+
+        var externalUser = await provider.ValidateTokenAsync(
             request.IdentityToken,
             cancellationToken);
 
-        if (!externalResult.IsSuccess || externalResult.Data is null)
+        if (externalUser is null)
         {
             return ServiceResponse<AuthResponse>.FailureResponse(
                 OperationStatus.Unauthorized,
                 messageProvider.Get(SystemMessages.Authentication.InvalidExternalToken),
                 ErrorCodes.Authentication.TOKEN_INVALID);
         }
-
-        var externalUser = externalResult.Data;
 
         bool isEmailExist = await authRepository.CheckEmailExistAsync(
             externalUser.Email,
@@ -171,16 +178,15 @@ public sealed class AuthService(
         var passwordHash = hashingService.Hash(GenerateTemporaryPassword());
 
         long newUserId = 0;
-        IReadOnlyDictionary<int, string> userRoles = new Dictionary<int, string>();
 
         await unitOfWork.ExecuteAsync(async ct =>
         {
             int? nationalityId = null;
 
             if (!string.IsNullOrWhiteSpace(request.NationalityId) &&
-                int.TryParse(request.NationalityId, out var parsedNationalityId))
+                int.TryParse(request.NationalityId, out var parsed))
             {
-                nationalityId = parsedNationalityId;
+                nationalityId = parsed;
             }
 
             var person = new Person
@@ -193,7 +199,7 @@ public sealed class AuthService(
                 ProfilePicture = profileImageUrl
             };
 
-            long personId = await authRepository.CreatePersonAsync(person, ct);
+            var personId = await authRepository.CreatePersonAsync(person, ct);
 
             var user = new User
             {
@@ -225,15 +231,19 @@ public sealed class AuthService(
 
         }, cancellationToken);
 
-        userRoles = await authRepository.GetUserRolesAsync(
-            newUserId,
-            cancellationToken);
+        var userRoles = await authRepository.GetUserRolesAsync(newUserId, cancellationToken);
 
         var jwtUser = new JwtUser
         {
             UserId = newUserId,
             Email = externalUser.Email,
-            Roles = [.. userRoles.Keys]
+            Roles = [.. userRoles.Keys],
+            SessionId = newSessionId,
+            TenantId = userContext.TenantId,
+            IsExternalLogin = true,
+            ExternalProvider = request.ProviderTypeId.ToString(),
+            ExternalProviderKey = externalUser.ProviderKey,
+            TokenIssuedAtUtc = DateTime.UtcNow
         };
 
         var accessToken = jwtService.GenerateAccessToken(jwtUser);

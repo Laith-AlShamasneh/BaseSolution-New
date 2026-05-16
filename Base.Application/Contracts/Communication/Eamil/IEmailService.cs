@@ -1,6 +1,6 @@
 ﻿using Base.Application.Common.DTOs;
 
-namespace Base.Application.Contracts.Communication;
+namespace Base.Application.Contracts.Communication.Eamil;
 
 public interface IEmailService
 {

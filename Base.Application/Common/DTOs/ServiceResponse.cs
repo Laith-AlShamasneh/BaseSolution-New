@@ -43,26 +43,3 @@ public class ServiceResponse<T>
         };
     }
 }
-
-public class ApiResponse<T>
-{
-    public bool Success { get; set; }
-    public string Message { get; set; } = string.Empty;
-    public string? ErrorCode { get; set; }
-    public List<ValidationError>? ValidationErrors { get; set; }
-    public T? Data { get; set; }
-    public string? TraceId { get; set; }
-
-    public static ApiResponse<T> From(ServiceResponse<T> response)
-    {
-        return new()
-        {
-            Success = response.IsSuccess,
-            Message = response.Message,
-            ErrorCode = response.ErrorCode,
-            ValidationErrors = response.ValidationErrors,
-            Data = response.Data,
-            TraceId = response.TraceId
-        };
-    }
-}

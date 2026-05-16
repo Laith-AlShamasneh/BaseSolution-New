@@ -1,4 +1,6 @@
-﻿namespace Base.Application.Contracts.Authentication;
+﻿using Base.Domain.Common;
+
+namespace Base.Application.Contracts.Authentication;
 
 public interface IUserContext
 {
@@ -8,7 +10,7 @@ public interface IUserContext
     string? Email { get; }
     string? IpAddress { get; }
     string? UserAgent { get; }
-    string? Language { get; }
+    Language Language { get; }
     string? TenantId { get; }
     string? SessionId { get; }
     string? TraceId { get; }

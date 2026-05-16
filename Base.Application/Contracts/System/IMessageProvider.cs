@@ -4,5 +4,5 @@ namespace Base.Application.Contracts.System;
 
 public interface IMessageProvider
 {
-    string Get(Message message);
+    string Get(SystemMessage message);
 }

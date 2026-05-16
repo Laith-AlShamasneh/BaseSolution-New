@@ -1,4 +1,6 @@
-﻿using System.Data;
+﻿using Microsoft.Data.SqlClient;
+using Microsoft.Extensions.Configuration;
+using System.Data;
 
 namespace Base.Infrastructure.Persistence.Connection;
 
